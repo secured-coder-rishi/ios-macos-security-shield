@@ -1,5 +1,3 @@
-// SIPDetector.swift
-// macOS System Integrity Protection and Gatekeeper Detection
 import Foundation
 
 enum SIPDetector {

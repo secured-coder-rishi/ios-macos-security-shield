@@ -1,5 +1,3 @@
-// JailbreakDetector.swift
-// iOS Jailbreak Detection - Fully Strict
 import Foundation
 import UIKit
 
@@ -28,7 +26,6 @@ enum JailbreakDetector {
         return r
     }
 
-    // MARK: - Rootful jailbreak files
     private static func checkRootfulFiles() -> Bool {
         let paths = [
             "/Applications/Cydia.app",
@@ -80,7 +77,6 @@ enum JailbreakDetector {
         return paths.contains { FileManager.default.fileExists(atPath: $0) }
     }
 
-    // MARK: - Rootless jailbreak files
     private static func checkRootlessFiles() -> Bool {
         let paths = [
             "/var/jb",
@@ -101,7 +97,6 @@ enum JailbreakDetector {
         return paths.contains { FileManager.default.fileExists(atPath: $0) }
     }
 
-    // MARK: - Sandbox escape write test
     private static func checkSandboxEscape() -> Bool {
         let testPath = "/private/jailbreak_test_\(UUID().uuidString)"
         do {
@@ -113,7 +108,6 @@ enum JailbreakDetector {
         }
     }
 
-    // MARK: - Environment variables
     private static func checkEnvironmentVariables() -> Bool {
         let envVars = [
             "DYLD_INSERT_LIBRARIES",
@@ -137,7 +131,6 @@ enum JailbreakDetector {
         return envVars.contains { getenv($0) != nil }
     }
 
-    // MARK: - Dynamic libraries
     private static func checkDynamicLibraries() -> Bool {
         let libs = [
             "MobileSubstrate",
@@ -164,7 +157,6 @@ enum JailbreakDetector {
         return false
     }
 
-    // MARK: - Debugger attached
     private static func checkDebuggerAttached() -> Bool {
         var info = kinfo_proc()
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -176,7 +168,6 @@ enum JailbreakDetector {
         return false
     }
 
-    // MARK: - Symlinks
     private static func checkSymlinks() -> Bool {
         let symlinks = [
             "/Applications/Cydia.app",
@@ -210,7 +201,6 @@ enum JailbreakDetector {
         return false
     }
 
-    // MARK: - URL schemes
     private static func checkURLSchemes() -> Bool {
         let schemes = [
             "cydia://",

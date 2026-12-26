@@ -1,5 +1,3 @@
-// AISecurityClient.swift
-// Encrypted AI API Client - iOS/macOS
 import Foundation
 import CryptoKit
 

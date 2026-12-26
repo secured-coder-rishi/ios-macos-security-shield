@@ -1,6 +1,3 @@
-// CodeSigningIntegrity.swift
-// macOS/iOS runtime code signature verification
-// Per help.txt Section 2.3 - Code Signing & Runtime Integrity
 import Foundation
 import Security
 
@@ -20,8 +17,7 @@ enum CodeSigningIntegrity {
     }
 
     private static func checkCodeSigning() -> Bool {
-        // Use SecStaticCodeCheckValidityWithOptions to verify the main bundle
-        // code signature at runtime. If invalid, the app has been repacked.
+
         guard let url = Bundle.main.bundleURL as CFURL? else { return false }
 
         var code: SecStaticCode?

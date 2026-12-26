@@ -1,5 +1,3 @@
-// SecurityShieldManager.swift
-// Main orchestrator - iOS/macOS Fully Strict Security Shield
 import Foundation
 
 enum SecurityShieldManager {
@@ -17,10 +15,10 @@ enum SecurityShieldManager {
         let debugger = AntiDebugSwift.isDebuggerAttached()
         let dyldInjected = DyldInjectionDetector.isInjected()
         let codeSigned = CodeSigningIntegrity.isCodeSigned()
-        let appAttest = AppAttestDetector.isCompromised()
+        let kernel = KernelLevelDetector.check().isCompromised
 
         return jailbreak || sipDisabled || gatekeeperBypassed ||
-            debugger || dyldInjected || !codeSigned || appAttest
+            debugger || dyldInjected || !codeSigned || kernel
     }
 
     static func blockIfCompromised() -> Bool {
@@ -36,6 +34,7 @@ enum SecurityShieldManager {
         let debugger = AntiDebugSwift.isDebuggerAttached()
         let dyldInjected = DyldInjectionDetector.isInjected()
         let codeSigned = CodeSigningIntegrity.isCodeSigned()
+        let kernelResult = KernelLevelDetector.check()
 
         var score = 0
         var reasons: [String] = []
@@ -64,6 +63,10 @@ enum SecurityShieldManager {
             score += 50
             reasons.append("CODE_SIGNATURE_INVALID")
         }
+        if kernelResult.isCompromised {
+            score += 60
+            reasons.append(contentsOf: kernelResult.reasons)
+        }
 
         assessment.riskScore = min(score, 100)
         assessment.isSuspicious = assessment.riskScore >= 30
@@ -73,6 +76,8 @@ enum SecurityShieldManager {
         assessment.isSIPDisabled = sipDisabled
         assessment.isGatekeeperBypassed = gatekeeperBypassed
         assessment.isDebuggerAttached = debugger
+        assessment.isDyldInjected = dyldInjected
+        assessment.isCodeSigned = codeSigned
 
         return assessment
     }

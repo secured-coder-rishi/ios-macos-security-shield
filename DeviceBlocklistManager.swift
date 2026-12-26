@@ -1,6 +1,3 @@
-// DeviceBlocklistManager.swift
-// Encrypted device blocklist using Keychain - iOS/macOS
-// Per help.txt Section 2.2 - Keychain access control with kSecAttrAccessGroup
 import Foundation
 import Security
 
@@ -54,8 +51,6 @@ enum DeviceBlocklistManager {
     static func clearAll() {
         deleteFromKeychain()
     }
-
-    // MARK: - Keychain helpers
 
     private static var keychainQuery: [String: Any] {
         return [

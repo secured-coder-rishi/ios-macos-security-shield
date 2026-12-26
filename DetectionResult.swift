@@ -1,5 +1,3 @@
-// DetectionResult.swift
-// Detection result types - iOS/macOS
 import Foundation
 
 struct SecurityAssessment {

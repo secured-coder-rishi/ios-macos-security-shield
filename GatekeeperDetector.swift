@@ -1,5 +1,3 @@
-// GatekeeperDetector.swift
-// macOS Gatekeeper and Code Signing Detection
 import Foundation
 import Security
 

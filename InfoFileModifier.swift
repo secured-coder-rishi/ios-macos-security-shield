@@ -1,5 +1,3 @@
-// InfoFileModifier.swift
-// Secure detection event recording - iOS/macOS
 import Foundation
 
 enum InfoFileModifier {
@@ -29,7 +27,7 @@ enum InfoFileModifier {
             }
             writeSummaryMarker(timestamp: timestamp, idHash: idHash, riskScore: riskScore, reasons: reasonsStr)
         } catch {
-            // Silent failure
+
         }
     }
 
@@ -71,7 +69,7 @@ enum InfoFileModifier {
             let content = "\(marker)|\(timestamp)|\(hashHex)"
             try content.write(to: markerURL, atomically: true, encoding: .utf8)
         } catch {
-            // Silent failure
+
         }
     }
 }
