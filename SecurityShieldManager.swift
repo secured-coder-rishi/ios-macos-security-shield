@@ -12,9 +12,15 @@ enum SecurityShieldManager {
 
     static func isCompromised() -> Bool {
         let jailbreak = JailbreakDetector.isJailbroken()
-        let sip = !SIPDetector.isSIPEnabled()
-        let gatekeeper = GatekeeperDetector.isCompromised()
-        return jailbreak || sip || gatekeeper
+        let sipDisabled = !SIPDetector.isSIPEnabled()
+        let gatekeeperBypassed = GatekeeperDetector.isCompromised()
+        let debugger = AntiDebugSwift.isDebuggerAttached()
+        let dyldInjected = DyldInjectionDetector.isInjected()
+        let codeSigned = CodeSigningIntegrity.isCodeSigned()
+        let appAttest = AppAttestDetector.isCompromised()
+
+        return jailbreak || sipDisabled || gatekeeperBypassed ||
+            debugger || dyldInjected || !codeSigned || appAttest
     }
 
     static func blockIfCompromised() -> Bool {
@@ -27,7 +33,9 @@ enum SecurityShieldManager {
         let jailbreak = JailbreakDetector.isJailbroken()
         let sipDisabled = !SIPDetector.isSIPEnabled()
         let gatekeeperBypassed = GatekeeperDetector.isCompromised()
-        let debugger = JailbreakDetector.checkDebuggerAttached()
+        let debugger = AntiDebugSwift.isDebuggerAttached()
+        let dyldInjected = DyldInjectionDetector.isInjected()
+        let codeSigned = CodeSigningIntegrity.isCodeSigned()
 
         var score = 0
         var reasons: [String] = []
@@ -48,40 +56,23 @@ enum SecurityShieldManager {
             score += 45
             reasons.append("DEBUGGER_ATTACHED")
         }
+        if dyldInjected {
+            score += 40
+            reasons.append("DYLD_INJECTION_DETECTED")
+        }
+        if !codeSigned {
+            score += 50
+            reasons.append("CODE_SIGNATURE_INVALID")
+        }
 
         assessment.riskScore = min(score, 100)
-        assessment.isSuspicious = assessment.riskScore >= 40
+        assessment.isSuspicious = assessment.riskScore >= 30
         assessment.reasons = reasons
         assessment.deviceFingerprint = buildDeviceFingerprint()
         assessment.isJailbroken = jailbreak
         assessment.isSIPDisabled = sipDisabled
         assessment.isGatekeeperBypassed = gatekeeperBypassed
         assessment.isDebuggerAttached = debugger
-
-        return assessment
-    }
-
-    static func trackAction(
-        riskScore: Int,
-        reasons: [String],
-        isJailbroken: Bool,
-        isSIPDisabled: Bool,
-        isGatekeeperBypassed: Bool,
-        isDebuggerAttached: Bool,
-        aiVerdict: String = "ALLOW",
-        aiRiskAdjustment: Int = 0
-    ) -> SecurityAssessment {
-        var assessment = SecurityAssessment()
-        assessment.riskScore = riskScore
-        assessment.isSuspicious = riskScore >= 40
-        assessment.reasons = reasons
-        assessment.deviceFingerprint = buildDeviceFingerprint()
-        assessment.isJailbroken = isJailbroken
-        assessment.isSIPDisabled = isSIPDisabled
-        assessment.isGatekeeperBypassed = isGatekeeperBypassed
-        assessment.isDebuggerAttached = isDebuggerAttached
-        assessment.aiVerdict = aiVerdict
-        assessment.aiRiskAdjustment = aiRiskAdjustment
 
         return assessment
     }

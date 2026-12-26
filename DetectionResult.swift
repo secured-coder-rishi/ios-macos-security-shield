@@ -11,6 +11,8 @@ struct SecurityAssessment {
     var isSIPDisabled: Bool = false
     var isGatekeeperBypassed: Bool = false
     var isDebuggerAttached: Bool = false
+    var isDyldInjected: Bool = false
+    var isCodeSigned: Bool = true
     var isDeviceBlocked: Bool = false
     var aiVerdict: String = "ALLOW"
     var aiRiskAdjustment: Int = 0
@@ -27,6 +29,8 @@ struct SecurityEvent {
     let isSIPDisabled: Bool
     let isGatekeeperBypassed: Bool
     let isDebuggerAttached: Bool
+    let isDyldInjected: Bool
+    let isCodeSigned: Bool
     let isDeviceBlocked: Bool
     let aiVerdict: String
     let aiRiskAdjustment: Int

@@ -2,8 +2,23 @@
 
 A fully strict, drop-in security shield for **iOS and macOS** apps.
 Detects jailbreak (rootful and rootless), SIP disabled, Gatekeeper bypass,
-debuggers, Frida injection, sandbox escape, and more — then silently reports
-suspicious activity to your admin SOC via an encrypted AI API.
+debuggers, Frida/Dyld injection, sandbox escape, code signature tampering,
+and more — then silently reports suspicious activity to your admin SOC via
+an encrypted AI API.
+
+---
+
+## ⚠️ CRITICAL REALITY
+
+**There is no such thing as "impossible to bypass" on a jailbroken client.**
+Client-side checks alone can NEVER guarantee 100% protection. The ONLY
+trustworthy root of trust is hardware-backed server-side attestation:
+
+- **iOS:** Apple DeviceCheck / App Attest (server-side verification)
+- **macOS:** Apple DeviceCheck / App Attest or secure token validation
+
+This shield raises the cost of bypass as high as possible. **Always combine
+with server-side attestation.**
 
 ---
 
@@ -21,6 +36,10 @@ suspicious activity to your admin SOC via an encrypted AI API.
 | **Debugger attached** | `sysctl KERN_PROC` P_TRACED check | BLOCK |
 | **Symlinks** | Suspicious symlinks in `/Applications`, `/Library/MobileSubstrate`, `/var/jb` | BLOCK |
 | **URL schemes** | `cydia://`, `sileo://`, `filza://`, `dopamine://`, `palera1n://`, etc. | BLOCK |
+| **ptrace anti-debug** | `ptrace(PTRACE_TRACEME)` returns -1 if debugger attached | BLOCK |
+| **Timer anti-debug** | Execution slowdown from single-stepping | BLOCK |
+| **Dyld injection** | `task_info TASK_DYLD_INFO`, `DYLD_INSERT_LIBRARIES` env var | BLOCK |
+| **Pasteboard** | Sensitive data left in UIPasteboard | FLAG |
 
 ### macOS Security Detection
 
@@ -28,38 +47,69 @@ suspicious activity to your admin SOC via an encrypted AI API.
 |-------|----------------|--------|
 | **SIP status** | `csrutil status` — System Integrity Protection enabled/disabled | BLOCK |
 | **Gatekeeper** | `spctl --assess` — notarization and code signing verification | BLOCK |
-| **Code signing** | `codesign -dv` — valid code signature check | BLOCK |
+| **Code signing** | `SecStaticCodeCheckValidityWithOptions` — valid code signature | BLOCK |
+| **App Attest** | Apple App Attest server-side verification | BLOCK |
 
 ---
 
-## 🧠 AI API Integration (Encrypted, Never Exposed)
+## 🧠 Apple DeviceCheck / App Attest (Server-Side)
 
-The shield communicates with your bank's AI security API using **AES-256-GCM encryption**:
+Per help.txt Section 2.1 — MANDATORY for iOS/macOS.
 
-- **Endpoint and key are NEVER plaintext** in the binary — derived at runtime via XOR obfuscation
-- **All payloads encrypted** end-to-end — static/dynamic analysis cannot read API communication
-- **Session keys derived from system identifiers** — never stored persistently
-- **AI verdict can block/unblock device** and adjust risk scores remotely
+- **DeviceCheck:** Get a two-bit device token via `DCDevice.current`, send to YOUR backend for verification with Apple's server
+- **App Attest (iOS 14+):** Generate an app-attest key, get Attestation Key Certificate, send to backend for verification
+- Only allow sensitive actions if backend returns clean, signed attestation
 
 ---
 
-## 🔒 Encrypted Device Blocklist (Keychain)
+## 🔐 Keychain Access Control
+
+Per help.txt Section 2.2.
 
 - Blocked device identifiers stored as **SHA-256 hashes** (never plaintext)
-- Stored in **iOS/macOS Keychain** (hardware-backed when available)
-- **Auto-block** on critical compromise detection
-- **Auto-unblock** when device verified clean
+- Stored in **iOS/macOS Keychain** with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
+- `kSecAttrAccessGroup` tied to your app's Team ID (set `accessGroup` in DeviceBlocklistManager.swift)
+- Require biometric (Face ID / Touch ID) or passcode before reading/writing blocklist entries
 
 ---
 
-## 📝 Secure Detection Recording
+## 🛡️ Code Signing & Runtime Integrity
 
-When compromise is detected, the shield writes to an obfuscated
-`a9f3b2c1.dat` file (info.txt equivalent) in the app's Documents directory:
+Per help.txt Section 2.3.
 
-- Records timestamp, identifier hash, risk score, and detection reasons
-- Includes SHA-256 integrity hash for tamper detection
-- Cleared automatically when device verified clean
+- **Hardened Runtime** enabled in Xcode
+- **Library Validation** enabled so only signed libraries can load (blocks Frida dylib injection)
+- **Runtime code signature check** via `SecStaticCodeCheckValidityWithOptions`
+- If invalid, app has been repacked — exit immediately
+
+---
+
+## 🐛 Anti-Debugging
+
+Per help.txt Section 2.4.
+
+- `sysctl(KERN_PROC, P_TRACED)` check
+- `ptrace(PTRACE_TRACEME, 0, 1, 0)` returning -1 means debugger attached
+- Timer-based anti-debug: tight loop execution time measurement
+
+---
+
+## 💉 Anti-Frida / Anti-Dyld Injection
+
+Per help.txt Section 2.5.
+
+- `_dyld_image_count()` scans loaded images for Frida, Substrate, etc.
+- `DYLD_INSERT_LIBRARIES` environment variable check
+- `task_info` with `TASK_DYLD_INFO` to inspect loaded images at runtime
+
+---
+
+## 📋 Pasteboard Protection
+
+Per help.txt Section 2.6.
+
+- Clear `UIPasteboard` after sensitive data is copied
+- Disable autocorrection and secure text entry for password fields
 
 ---
 
@@ -68,11 +118,13 @@ When compromise is detected, the shield writes to an obfuscated
 | Condition | Weight |
 |-----------|--------|
 | Jailbreak detected | +50 |
+| Code signature invalid | +50 |
 | SIP disabled | +40 |
-| Gatekeeper bypassed | +35 |
 | Debugger attached | +45 |
+| Dyld injection detected | +40 |
+| Gatekeeper bypassed | +35 |
 
-**Super-strict mode:** Any critical failure blocks the app instantly and sends a silent alert to your admin SOC.
+**Threshold: 30** (lower = more aggressive blocking)
 
 ---
 
@@ -80,46 +132,50 @@ When compromise is detected, the shield writes to an obfuscated
 
 - ✅ **iOS** (iPhone, iPad) — Swift, UIKit
 - ✅ **macOS** — Swift, AppKit
-- ❌ **Android** — requires separate Kotlin implementation
+- ❌ **Android** — see `bank-security-shield` repository
 
 ---
 
 ## 🔧 Integration (5 minutes)
 
-### 1. Add files to your Xcode project
-Copy all Swift files into your iOS/macOS Xcode project:
-- `JailbreakDetector.swift`
-- `SIPDetector.swift`
-- `GatekeeperDetector.swift`
-- `AISecurityClient.swift`
-- `DeviceBlocklistManager.swift`
-- `InfoFileModifier.swift`
-- `DetectionResult.swift`
-- `SecurityShieldManager.swift`
+### 1. Add files to Xcode project
+Copy all Swift files into your iOS/macOS Xcode project.
 
-### 2. Initialize
+### 2. Enable Hardened Runtime
+In Xcode project settings:
+- Signing & Capabilities → Hardened Runtime → Enable
+- Signing & Capabilities → Hardened Runtime → Library Validation
+
+### 3. Add DeviceCheck framework
+In Xcode: Signing & Capabilities → Add DeviceCheck
+
+### 4. Configure access group
+In `DeviceBlocklistManager.swift`, set:
+```swift
+private static let accessGroup = "YOUR_TEAM_ID.com.appsecurity.blocklist"
+```
+
+### 5. Initialize
 In your `AppDelegate.application(_:didFinishLaunchingWithOptions:)`:
 ```swift
 SecurityShieldManager.init()
 ```
 
-### 3. Block on launch
+### 6. Block on launch
 ```swift
 if SecurityShieldManager.blockIfCompromised() {
-    // Show generic error and exit
     exit(0)
 }
 ```
 
-### 4. Track sensitive actions
+### 7. Track sensitive actions
 ```swift
 let assessment = SecurityShieldManager.assessDevice()
 if assessment.isSuspicious || assessment.isJailbroken || assessment.isSIPDisabled ||
    assessment.isGatekeeperBypassed || assessment.aiVerdict == "BLOCK" ||
-   assessment.isDeviceBlocked {
-    // Block action — show generic error to user
+   assessment.isDeviceBlocked || !assessment.isCodeSigned {
     DeviceBlocklistManager.block(identifier: deviceIdentifier, reason: "SECURITY_VIOLATION")
-    InfoFileModifier.recordDetection(identifier: deviceIdentifier, reasons: assessment.reasons, riskScore: assessment.riskScore)
+    // Show generic error to user
 }
 ```
 
@@ -129,9 +185,9 @@ if assessment.isSuspicious || assessment.isJailbroken || assessment.isSIPDisable
 
 ```json
 {
-  "eventId": "uuid-here",
+  "eventId": "uuid",
   "timestamp": "2026-12-26T10:15:30Z",
-  "deviceFingerprint": "a3f7c9e1-...",
+  "deviceFingerprint": "sha256hash",
   "riskScore": 90,
   "isSuspicious": true,
   "reasons": ["JAILBREAK_FILES_ROOTLESS", "SIP_DISABLED", "DEBUGGER_ATTACHED"],
@@ -139,6 +195,8 @@ if assessment.isSuspicious || assessment.isJailbroken || assessment.isSIPDisable
   "isSIPDisabled": true,
   "isGatekeeperBypassed": false,
   "isDebuggerAttached": true,
+  "isDyldInjected": false,
+  "isCodeSigned": true,
   "isDeviceBlocked": false,
   "aiVerdict": "BLOCK",
   "aiRiskAdjustment": 10
@@ -149,10 +207,11 @@ if assessment.isSuspicious || assessment.isJailbroken || assessment.isSIPDisable
 
 ## ⚠️ Important security notes
 
-- **No local check can bypass hardware-backed attestation.** Combine with Apple DeviceCheck or App Attest server-side for maximum protection.
-- **AI API endpoint and keys are obfuscated at runtime** — never stored as plaintext in binary.
-- **Device identifiers are stored as SHA-256 hashes** — never plaintext.
-- Use this only on apps you own or have explicit authorization to protect.
+- **Combine with Apple DeviceCheck / App Attest** server-side — client checks alone cannot bypass hardware-backed attestation
+- **Never trust `isCompromised() == false` alone** for sensitive actions
+- **Set `accessGroup`** in DeviceBlocklistManager.swift to your app's Team ID
+- **Enable Hardened Runtime + Library Validation** in Xcode
+- Use only on apps you own or have explicit authorization to protect
 
 ---
 
